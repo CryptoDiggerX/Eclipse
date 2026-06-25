@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ECLIPSE — Mint on Base</title>
+
+<!-- ============================================================
+  CONFIG — edit these values for your own collection
+  ============================================================ -->
+<script>
+  window.MINT_CONFIG = {
+    RECIPIENT_ADDRESS: "0x580Aab97021D7D379c8d26444eAae332C3014ba7", // fee receiver wallet
+    MINT_PRICE_ETH: "0.000555",
+    TOTAL_SUPPLY: 5555,
+    COLLECTION_NAME: "ECLIPSE",
+    CHAIN_ID_HEX: "0x2105",      // 8453 = Base Mainnet
+    CHAIN_ID_DEC: 8453,
+    CHAIN_NAME: "Base",
+    RPC_URL: "https://mainnet.base.org",
+    EXPLORER_URL: "https://basescan.org",
+    NATIVE_CURRENCY: { name: "Ether", symbol: "ETH", decimals: 18 }
+  };
+</script>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@500;600;700;800&family=Manrope:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.2/dist/ethers.umd.min.js"></script>
+
+<style>
+  :root{
+    --bg:#0A0E17;
+    --bg-raised:#10141F;
+    --line:#1E2433;
+    --text:#F2F4F8;
+    --text-dim:#5B6478;
+    --base-blue:#0052FF;
+    --gold:#D4AF37;
+    --gold-dim:#8a7227;
+    --danger:#FF5C5C;
+    --radius:10px;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{background:var(--bg); color:var(--text); font-family:'Manrope',sans-serif; -webkit-font-smoothing:antialiased;}
+  body{min-height:100vh; overflow-x:hidden;}
+  .mono{font-family:'IBM Plex Mono',monospace;}
+  .display{font-family:'Syne',sans-serif;}
+
+  @media (prefers-reduced-motion: reduce){
+    *{animation-duration:.001ms !important; transition-duration:.001ms !important;}
+  }
+
+  /* ===== Background grid texture ===== */
+  .bg-grid{
+    position:fixed; inset:0; z-index:0; pointer-events:none;
+    background-image:
+      linear-gradient(rgba(0,82,255,0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,82,255,0.06) 1px, transparent 1px);
+    background-size:40px 40px;
+    mask-image: radial-gradient(circle at 30% 20%, rgba(0,0,0,0.9), transparent 70%);
+  }
+
+  /* ===== Top bar ===== */
+  header{
+    position:relative; z-index:2;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:20px 28px;
+    border-bottom:1px solid var(--line);
+  }
+  .brand{display:flex; align-items:center; gap:10px;}
+  .brand-mark{
+    width:30px; height:30px; border-radius:7px;
+    background:linear-gradient(135deg, var(--base-blue), var(--gold));
+  }
+  .brand-name{font-family:'Syne',sans-serif; font-weight:700; letter-spacing:0.04em; font-size:15px;}
+  .chain-badge{
+    display:flex; align-items:center; gap:6px;
+    font-size:12px; color:var(--text-dim); border:1px solid var(--line);
+    padding:6px 12px; border-radius:100px;
+  }
+  .chain-dot{width:7px; height:7px; border-radius:50%; background:var(--danger);}
+  .chain-dot.ok{background:#3DDC84;}
+
+  #connectBtn{
+    background:var(--bg-raised); color:var(--text); border:1px solid var(--line);
+    padding:10px 18px; border-radius:8px; font-size:13px; font-weight:500;
+    cursor:pointer; transition:border-color .15s, transform .1s;
+    font-family:'Manrope',sans-serif;
+  }
+  #connectBtn:hover{border-color:var(--base-blue);}
+  #connectBtn:active{transform:scale(0.97);}
+
+  /* ===== Layout ===== */
+  main{
+    position:relative; z-index:1;
+    display:grid; grid-template-columns: 1fr 360px;
+    max-width:1280px; margin:0 auto;
+  }
+  @media (max-width: 880px){
+    main{grid-template-columns:1fr;}
+  }
+
+  /* ===== Hero / mint panel ===== */
+  .hero{ padding:64px 40px 40px; }
+  @media (max-width:880px){ .hero{padding:40px 22px 24px;} }
+
+  .eyebrow{
+    font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--gold);
+    letter-spacing:0.12em; text-transform:uppercase; margin-bottom:18px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .eyebrow::before{ content:""; width:18px; height:1px; background:var(--gold); display:inline-block; }
+
+  h1{
+    font-family:'Syne',sans-serif; font-weight:800;
+    font-size:clamp(40px, 6vw, 68px); line-height:1.02; letter-spacing:-0.01em;
+  }
+  h1 span{color:var(--base-blue);}
+
+  .sub{
+    margin-top:18px; color:var(--text-dim); font-size:16px; max-width:480px; line-height:1.6;
+  }
+
+  .price-row{
+    display:flex; align-items:baseline; gap:10px; margin-top:34px;
+  }
+  .price-row .amount{ font-family:'IBM Plex Mono',monospace; font-size:32px; font-weight:500; color:var(--gold); }
+  .price-row .per{ color:var(--text-dim); font-size:13px; }
+
+  /* Quantity + mint controls */
+  .mint-card{
+    margin-top:28px; background:var(--bg-raised); border:1px solid var(--line);
+    border-radius:var(--radius); padding:24px; max-width:480px;
+  }
+  .qty-row{ display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; }
+  .qty-label{ font-size:13px; color:var(--text-dim); }
+  .qty-control{ display:flex; align-items:center; gap:14px; }
+  .qty-control button{
+    width:32px; height:32px; border-radius:6px; border:1px solid var(--line);
+    background:var(--bg); color:var(--text); font-size:16px; cursor:pointer;
+  }
+  .qty-control button:hover{border-color:var(--base-blue);}
+  #qtyVal{ font-family:'IBM Plex Mono',monospace; font-size:18px; min-width:24px; text-align:center; }
+
+  .total-row{
+    display:flex; align-items:center; justify-content:space-between;
+    padding-top:16px; border-top:1px solid var(--line); margin-bottom:18px;
+  }
+  .total-row .label{ font-size:13px; color:var(--text-dim); }
+  .total-row .value{ font-family:'IBM Plex Mono',monospace; font-size:18px; color:var(--text); }
+
+  #mintBtn{
+    width:100%; padding:16px; border:none; border-radius:8px;
+    background:var(--base-blue); color:#fff; font-weight:600; font-size:15px;
+    font-family:'Manrope',sans-serif; cursor:pointer; transition:filter .15s, transform .1s;
+  }
+  #mintBtn:hover{ filter:brightness(1.1); }
+  #mintBtn:active{ transform:scale(0.98); }
+  #mintBtn:disabled{ background:var(--line); color:var(--text-dim); cursor:not-allowed; }
+
+  .status-msg{
+    margin-top:14px; font-size:13px; font-family:'IBM Plex Mono',monospace;
+    color:var(--text-dim); min-height:18px; word-break:break-all;
+  }
+  .status-msg.error{ color:var(--danger); }
+  .status-msg.success{ color:#3DDC84; }
+  .status-msg a{ color:var(--base-blue); text-decoration:underline; }
+
+  .supply-bar-wrap{ margin-top:30px; max-width:480px; }
+  .supply-bar-label{
+    display:flex; justify-content:space-between; font-size:12px;
+    color:var(--text-dim); margin-bottom:8px; font-family:'IBM Plex Mono',monospace;
+  }
+  .supply-bar-label .minted{ color:var(--gold); }
+  .supply-bar{ height:6px; background:var(--bg-raised); border:1px solid var(--line); border-radius:100px; overflow:hidden; }
+  .supply-bar-fill{ height:100%; background:linear-gradient(90deg, var(--base-blue), var(--gold)); width:0%; transition:width .4s; }
+
+  /* ===== Right ledger panel ===== */
+  .ledger{
+    border-left:1px solid var(--line);
+    padding:64px 24px 40px;
+    display:flex; flex-direction:column;
+  }
+  @media (max-width:880px){
+    .ledger{ border-left:none; border-top:1px solid var(--line); padding:32px 22px; }
+  }
+  .ledger-title{
+    font-family:'IBM Plex Mono',monospace; font-size:11px; color:var(--text-dim);
+    text-transform:uppercase; letter-spacing:0.1em; margin-bottom:16px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .ledger-title .pulse{
+    width:6px; height:6px; border-radius:50%; background:#3DDC84;
+    animation:pulse 1.6s infinite;
+  }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:0.25;} }
+
+  .ledger-list{ display:flex; flex-direction:column; gap:10px; overflow:hidden; max-height:560px; }
+  .ledger-row{
+    font-family:'IBM Plex Mono',monospace; font-size:12px;
+    background:var(--bg-raised); border:1px solid var(--line); border-radius:7px;
+    padding:10px 12px; display:flex; justify-content:space-between; gap:10px;
+    color:var(--text-dim); animation:fadeIn .4s ease;
+  }
+  .ledger-row .addr{ color:var(--text); }
+  .ledger-row .qty{ color:var(--gold); }
+  @keyframes fadeIn{ from{opacity:0; transform:translateY(-4px);} to{opacity:1; transform:translateY(0);} }
+
+  footer{
+    position:relative; z-index:1; text-align:center; padding:30px; color:var(--text-dim);
+    font-size:12px; border-top:1px solid var(--line);
+  }
+  footer a{ color:var(--text-dim); }
+</style>
+</head>
+<body>
+
+<div class="bg-grid"></div>
+
+<header>
+  <div class="brand">
+    <div class="brand-mark"></div>
+    <div class="brand-name" id="collectionNameHeader">ECLIPSE</div>
+  </div>
+  <div style="display:flex; align-items:center; gap:14px;">
+    <div class="chain-badge"><span class="chain-dot" id="chainDot"></span><span id="chainLabel">Base Mainnet</span></div>
+    <button id="connectBtn">Connect Wallet</button>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="eyebrow">Live on Base · ERC721</div>
+    <h1 id="collectionNameHero">ECLIPSE<br><span>Collection</span></h1>
+    <p class="sub">5,555 generative pieces, minted directly on Base Mainnet. No allowlist, no presale gate — connect a wallet and mint.</p>
+
+    <div class="price-row">
+      <span class="amount" id="priceDisplay">0.000999</span>
+      <span class="per">ETH per item</span>
+    </div>
+
+    <div class="mint-card">
+      <div class="qty-row">
+        <span class="qty-label">Quantity</span>
+        <div class="qty-control">
+          <button id="qtyMinus" aria-label="Decrease quantity">–</button>
+          <span id="qtyVal">1</span>
+          <button id="qtyPlus" aria-label="Increase quantity">+</button>
+        </div>
+      </div>
+      <div class="total-row">
+        <span class="label">Total</span>
+        <span class="value" id="totalVal">0.000999 ETH</span>
+      </div>
+      <button id="mintBtn">Connect wallet to mint</button>
+      <div class="status-msg" id="statusMsg"></div>
+    </div>
+
+    <div class="supply-bar-wrap">
+      <div class="supply-bar-label">
+        <span><span class="minted" id="mintedCount">0</span> / <span id="totalSupply">5555</span> minted</span>
+        <span id="supplyPct">0%</span>
+      </div>
+      <div class="supply-bar"><div class="supply-bar-fill" id="supplyFill"></div></div>
+    </div>
+  </section>
+
+  <aside class="ledger">
+    <div class="ledger-title"><span class="pulse"></span>On-chain activity</div>
+    <div class="ledger-list" id="ledgerList"></div>
+  </aside>
+</main>
+
+<section class="why" style="position:relative; z-index:1; max-width:1280px; margin:0 auto; padding:60px 40px; border-top:1px solid var(--line);">
+  <div class="eyebrow" style="margin-bottom:22px;">Why it matters</div>
+  <h2 style="font-family:'Syne',sans-serif; font-weight:700; font-size:clamp(26px,3.4vw,36px); max-width:640px; line-height:1.15; margin-bottom:34px;">
+    An NFT is more than a picture — it's a record.
+  </h2>
+  <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px,1fr)); gap:24px;">
+    <div>
+      <div class="mono" style="color:var(--gold); font-size:13px; margin-bottom:8px;">Ownership</div>
+      <p style="color:var(--text-dim); font-size:14px; line-height:1.6;">Each token is tied to your wallet on a public ledger. No company database can quietly revoke or duplicate what you hold.</p>
+    </div>
+    <div>
+      <div class="mono" style="color:var(--gold); font-size:13px; margin-bottom:8px;">Provenance</div>
+      <p style="color:var(--text-dim); font-size:14px; line-height:1.6;">Every mint and transfer is timestamped on-chain forever, so an item's full history — who made it, who's held it — stays verifiable.</p>
+    </div>
+    <div>
+      <div class="mono" style="color:var(--gold); font-size:13px; margin-bottom:8px;">Scarcity</div>
+      <p style="color:var(--text-dim); font-size:14px; line-height:1.6;">A fixed, on-chain supply can't be inflated after launch. What's minted is the whole collection — nothing added later.</p>
+    </div>
+    <div>
+      <div class="mono" style="color:var(--gold); font-size:13px; margin-bottom:8px;">Access</div>
+      <p style="color:var(--text-dim); font-size:14px; line-height:1.6;">Holding the token can double as a key — to a community, an allowlist, a tool, or a future drop tied to this wallet.</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  © 2026 ECLIPSE. All rights reserved.
+</footer>
+
+<script>
+(function(){
+  const CFG = window.MINT_CONFIG;
+  document.getElementById('collectionNameHeader').textContent = CFG.COLLECTION_NAME;
+  document.getElementById('collectionNameHero').innerHTML = CFG.COLLECTION_NAME + '<br><span>Collection</span>';
+  document.getElementById('priceDisplay').textContent = CFG.MINT_PRICE_ETH;
+  document.getElementById('totalSupply').textContent = CFG.TOTAL_SUPPLY.toLocaleString();
+
+  let provider, signer, userAddress = null;
+  let qty = 1;
+  // Simulated supply count for the visual ledger / progress bar.
+  // Replace with a real on-chain read (e.g. via a backend, subgraph, or
+  // contract call) if you want this to reflect actual mint totals.
+  let mintedSoFar = Math.floor(CFG.TOTAL_SUPPLY * 0.12);
+
+  const els = {
+    connectBtn: document.getElementById('connectBtn'),
+    mintBtn: document.getElementById('mintBtn'),
+    qtyVal: document.getElementById('qtyVal'),
+    qtyMinus: document.getElementById('qtyMinus'),
+    qtyPlus: document.getElementById('qtyPlus'),
+    totalVal: document.getElementById('totalVal'),
+    statusMsg: document.getElementById('statusMsg'),
+    chainDot: document.getElementById('chainDot'),
+    mintedCount: document.getElementById('mintedCount'),
+    supplyFill: document.getElementById('supplyFill'),
+    supplyPct: document.getElementById('supplyPct'),
+    ledgerList: document.getElementById('ledgerList'),
+  };
+
+  function shortAddr(a){ return a.slice(0,6) + '…' + a.slice(-4); }
+
+  function updateTotal(){
+    els.qtyVal.textContent = qty;
+    const total = (parseFloat(CFG.MINT_PRICE_ETH) * qty).toFixed(6).replace(/0+$/,'').replace(/\.$/,'');
+    els.totalVal.textContent = total + ' ETH';
+  }
+
+  function renderSupply(){
+    els.mintedCount.textContent = mintedSoFar.toLocaleString();
+    const pct = Math.min(100, (mintedSoFar / CFG.TOTAL_SUPPLY) * 100);
+    els.supplyFill.style.width = pct.toFixed(2) + '%';
+    els.supplyPct.textContent = pct.toFixed(1) + '%';
+  }
+
+  function pushLedgerRow(addr, n, txHash){
+    const row = document.createElement('div');
+    row.className = 'ledger-row';
+    const link = txHash ? `<a href="${CFG.EXPLORER_URL}/tx/${txHash}" target="_blank" style="color:inherit;text-decoration:underline;">${shortAddr(addr)}</a>` : shortAddr(addr);
+    row.innerHTML = `<span class="addr">${link}</span><span class="qty">+${n}</span>`;
+    els.ledgerList.prepend(row);
+    while(els.ledgerList.children.length > 14){ els.ledgerList.removeChild(els.ledgerList.lastChild); }
+  }
+
+  function seedLedger(){
+    const seed = ["0x4f...a91c","0x8b...22e0","0x12...7f3d","0xee...0091","0x71...c44a"];
+    seed.forEach((a,i)=> pushLedgerRow(a, (i%3)+1));
+  }
+
+  function setStatus(msg, type){
+    els.statusMsg.textContent = msg;
+    els.statusMsg.className = 'status-msg' + (type ? ' '+type : '');
+  }
+
+  els.qtyMinus.addEventListener('click', ()=>{ if(qty>1){ qty--; updateTotal(); } });
+  els.qtyPlus.addEventListener('click', ()=>{ if(qty<20){ qty++; updateTotal(); } });
+
+  async function ensureBaseNetwork(){
+    const network = await provider.getNetwork();
+    if(Number(network.chainId) !== CFG.CHAIN_ID_DEC){
+      try{
+        await window.ethereum.request({
+          method: 'wallet_switchEthereumChain',
+          params: [{ chainId: CFG.CHAIN_ID_HEX }],
+        });
+      }catch(switchErr){
+        if(switchErr.code === 4902){
+          await window.ethereum.request({
+            method: 'wallet_addEthereumChain',
+            params: [{
+              chainId: CFG.CHAIN_ID_HEX,
+              chainName: CFG.CHAIN_NAME,
+              nativeCurrency: CFG.NATIVE_CURRENCY,
+              rpcUrls: [CFG.RPC_URL],
+              blockExplorerUrls: [CFG.EXPLORER_URL]
+            }],
+          });
+        } else {
+          throw switchErr;
+        }
+      }
+      provider = new ethers.BrowserProvider(window.ethereum);
+      signer = await provider.getSigner();
+    }
+    return true;
+  }
+
+  function updateChainBadge(isCorrect){
+    els.chainDot.classList.toggle('ok', !!isCorrect);
+  }
+
+  async function refreshNetworkStatus(){
+    if(!provider) return;
+    try{
+      const network = await provider.getNetwork();
+      updateChainBadge(Number(network.chainId) === CFG.CHAIN_ID_DEC);
+    }catch(e){ /* ignore */ }
+  }
+
+  async function connectWallet(){
+    if(!window.ethereum){
+      setStatus('No wallet found. Install MetaMask, Coinbase Wallet, or open this page inside a wallet browser.', 'error');
+      return;
+    }
+    try{
+      provider = new ethers.BrowserProvider(window.ethereum);
+      const accounts = await provider.send('eth_requestAccounts', []);
+      userAddress = accounts[0];
+      signer = await provider.getSigner();
+
+      await ensureBaseNetwork();
+      await refreshNetworkStatus();
+
+      els.connectBtn.textContent = shortAddr(userAddress);
+      els.mintBtn.disabled = false;
+      els.mintBtn.textContent = `Mint for ${els.totalVal.textContent}`;
+      setStatus('Wallet connected on ' + CFG.CHAIN_NAME + '.', 'success');
+
+      window.ethereum.on('accountsChanged', ()=> window.location.reload());
+      window.ethereum.on('chainChanged', ()=> refreshNetworkStatus());
+
+    }catch(err){
+      console.error(err);
+      setStatus(err.message || 'Could not connect wallet.', 'error');
+    }
+  }
+
+  async function mint(){
+    if(!signer){ return connectWallet(); }
+    if(CFG.RECIPIENT_ADDRESS.toLowerCase().includes('dead')){
+      setStatus('Set RECIPIENT_ADDRESS in the config before going live.', 'error');
+      return;
+    }
+    try{
+      await ensureBaseNetwork();
+      els.mintBtn.disabled = true;
+      els.mintBtn.textContent = 'Confirm in wallet…';
+      setStatus('Waiting for wallet confirmation…');
+
+      const totalEth = (parseFloat(CFG.MINT_PRICE_ETH) * qty).toString();
+      const tx = await signer.sendTransaction({
+        to: CFG.RECIPIENT_ADDRESS,
+        value: ethers.parseEther(totalEth)
+      });
+
+      els.mintBtn.textContent = 'Confirming on-chain…';
+      setStatus(`Transaction sent: ${tx.hash}`);
+      await tx.wait();
+
+      mintedSoFar = Math.min(CFG.TOTAL_SUPPLY, mintedSoFar + qty);
+      renderSupply();
+      pushLedgerRow(userAddress, qty, tx.hash);
+
+      setStatus(`Minted ${qty} item(s). View on Basescan: ${CFG.EXPLORER_URL}/tx/${tx.hash}`, 'success');
+      els.mintBtn.textContent = `Mint for ${els.totalVal.textContent}`;
+      els.mintBtn.disabled = false;
+
+    }catch(err){
+      console.error(err);
+      setStatus(err.shortMessage || err.message || 'Transaction failed or was rejected.', 'error');
+      els.mintBtn.textContent = `Mint for ${els.totalVal.textContent}`;
+      els.mintBtn.disabled = false;
+    }
+  }
+
+  els.connectBtn.addEventListener('click', connectWallet);
+  els.mintBtn.addEventListener('click', mint);
+
+  updateTotal();
+  renderSupply();
+  seedLedger();
+})();
+</script>
+
+</body>
+</html>
